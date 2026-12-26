@@ -17,16 +17,31 @@ full rationale.
 
 | Branch | Base | Purpose |
 |---|---|---|
-| `main` | tracks upstream | Not committed to — merge source + PR target base. |
-| `twp/v0.19.5-base` | upstream v0.19.5 | **Integration branch the TWP submodule tracks.** v0.19.5 + this doc. All TWP fixes are native upstream, so the fork delta is just this file. |
+| `main` | tracks upstream | Not committed to — merge source + PR target base. (The fork's `origin/main` is still at v0.14.0; the PR branch is based on `upstream/main` instead.) |
+| `twp/v0.19.5-base` | upstream v0.19.5 | v0.19.5 + this doc (the zero-source-divergence base). |
+| `twp/v0.19.5-config-instance-fix` | `twp/v0.19.5-base` | **Integration branch the TWP submodule points at (local, not pushed).** `twp/v0.19.5-base` + the config-instance fix + the repacked `dist/` + `dist/.pack-stamp` + this doc. |
+| `fix/config-instance-sharing` | upstream v0.19.5 (`upstream/main`) | **PR-ready branch** (local, not pushed): the one source commit only, no TWP-only noise. Not yet opened as a PR. |
 | `twp/v0.14.0-base` | upstream v0.14.0 | *Retained* prior integration branch (v0.14.0 + this doc). No longer consumed. |
 | `twp/v0.11.0-base` | upstream v0.11.0 | *Retained* prior integration branch (v0.11.0 + the transition-era fixes/repacks). History of the fork transition; no longer consumed. |
 
 ## Divergence from `upstream/main`
 
-**As of the v0.19.5 baseline, the fork carries no source divergence** — every TWP-origin below-adapter
-fix has been merged upstream and is present natively in v0.19.5. The only fork-only content is this
-`TWP-FORK.md`.
+**The v0.19.5 baseline itself carries no source divergence** — every earlier TWP-origin below-adapter
+fix has been merged upstream and is present natively in v0.19.5. On top of it the integration branch
+`twp/v0.19.5-config-instance-fix` carries one source fix (below), which is **TWP-only until it is accepted
+upstream**.
+
+### Pending TWP-origin fix (not yet upstream)
+| Branch / commit | Title | State |
+|---|---|---|
+| `fix/config-instance-sharing` (`df358bd`; same change as `3d4d290` on the integration branch) | give retained PlayerConfig messages their own instance | local, not pushed, no PR yet |
+
+`MessageSerializer.Deserialize` returns one cached instance per message type. The four PlayerConfig receivers
+(`ServerNetworkService`, `ServerDrivenClientService`, P2P `KlothoNetworkService`, and `KlothoSession`'s late-join
+seeding) stored that instance in the engine's per-player config map, so with two or more players every entry was
+the last config received. The fix adds `MessageSerializer.DeserializeDetached` (fresh instance, cache untouched)
+and calls it at those four sites. Wire format unchanged; no behavior change for a single player. Tests:
+`MessageSerializerMalformedTests` (3 added).
 
 ### TWP-origin fixes (all merged upstream, now native upstream)
 
@@ -41,25 +56,20 @@ fix has been merged upstream and is present natively in v0.19.5. The only fork-o
 Verified present in v0.14.0's shipped `dist/` core DLL (`_stopLock` + `_ownsProcess` both in
 `dist/addons/klotho/lib/xpTURN.Klotho.Runtime.dll`).
 
-## Build model (hybrid repack — Option A, D31) — currently DORMANT
+## Build model (hybrid repack — Option A, D31) — LIVE on the integration branch
 
 TWP consumes the committed `dist/addons/klotho/lib/xpTURN.Klotho.Runtime.dll` via
-`<Import Project="addons/klotho/Klotho.props" />`. On the v0.19.5 baseline this `dist/` is the
-**upstream-shipped artifact** (not a TWP repack), because there is no TWP source divergence to bake in.
-
-The repack tooling in the TWP repo remains for the next time TWP *does* patch core source below the
-adapter layer:
-
+`<Import Project="addons/klotho/Klotho.props" />`. On `twp/v0.19.5-base` that `dist/` is the upstream-shipped
+artifact; on `twp/v0.19.5-config-instance-fix` it is a **TWP repack** of the patched source (only
+`xpTURN.Klotho.Runtime.dll` and `KlothoServer.dll` changed; the generator DLLs were left as shipped because the
+generator source is untouched), with `dist/.pack-stamp` recording the inputs:
 ```
 scripts/klotho-repack.sh          # gen.sh + pack-godot-addon.sh, then writes dist/.pack-stamp
 scripts/klotho-drift-check.sh     # verifies dist/ matches source (must run on Linux/LF + dotnet-on-PATH)
 ```
-
-There is **no `dist/.pack-stamp` on this branch** — the drift guard only applies to a TWP-repacked
-core. `klotho-drift-check.sh` treats a missing stamp as "repack needed," which is the correct signal
-the day core source is changed. Do not stamp the unmodified upstream `dist/` — it would add a
-maintenance point guarding nothing.
-
+Any further edit under `Runtime/**` or the generator makes the drift check fail until `klotho-repack.sh` is
+rerun and the result committed. Before merging to a base with no patch, drop `dist/.pack-stamp` along with the
+repacked DLLs (restore the upstream-shipped ones).
 > Caveat (unchanged from the transition): `klotho-repack.sh`/`klotho-drift-check.sh` call bare `dotnet`
 > and hash source content, so they must run in an LF, `dotnet`-on-PATH environment (Linux/CI, or WSL
 > with a Linux .NET SDK). A Windows checkout is CRLF and would bake false hashes.
@@ -84,3 +94,5 @@ maintenance point guarding nothing.
   fixes merged upstream; fork delta collapsed to this doc. Branch `twp/v0.14.0-base` (retained).
 - **v0.19.5 upgrade** — `.agents/tasks/klotho-v0.19.5-upgrade/`. Single jump from v0.14.0; upstream
   `dist/` consumed directly, no repack, no `dist/.pack-stamp`.
+- **Config-instance fix** — `.agents/tasks/klotho-config-instance-fix/`. First source patch on v0.19.5:
+  `MessageSerializer.DeserializeDetached` for retained PlayerConfig messages; `dist/` repacked and stamped.
