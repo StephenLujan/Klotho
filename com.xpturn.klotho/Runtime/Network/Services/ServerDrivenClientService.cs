@@ -814,7 +814,7 @@ namespace xpTURN.Klotho.Network
         private void HandlePlayerConfigMessage(PlayerConfigMessage msg)
         {
             // Deserialize ConfigData and store in the client engine
-            var configMsg = _messageSerializer.Deserialize(msg.ConfigData, msg.ConfigData.Length) as Core.PlayerConfigBase;
+            var configMsg = _messageSerializer.DeserializeDetached(msg.ConfigData, msg.ConfigData.Length) as Core.PlayerConfigBase;
             if (configMsg != null)
             {
                 (_engine as KlothoEngine)?.HandlePlayerConfigReceived(msg.PlayerId, configMsg);

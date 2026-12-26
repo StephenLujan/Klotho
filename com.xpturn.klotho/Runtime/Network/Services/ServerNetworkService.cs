@@ -1361,7 +1361,7 @@ namespace xpTURN.Klotho.Network
             // propagating its raw bytes would diverge the server from clients and bypass the guard. Mirrors the
             // P2P null-config drop. Logged: on a dedicated server a deserialize failure is an operational signal
             // (garbage/attack or a client/server config-type version mismatch), not a silent no-op.
-            var selection = _messageSerializer.Deserialize(msg.ConfigData, msg.ConfigData.Length) as Core.PlayerConfigBase;
+            var selection = _messageSerializer.DeserializeDetached(msg.ConfigData, msg.ConfigData.Length) as Core.PlayerConfigBase;
             if (selection == null)
             {
                 _logger?.KWarning($"[ServerNetworkService] PlayerConfig ConfigData did not deserialize (peer={peerId}, playerId={playerId}) — dropped (no apply/cache/broadcast).");

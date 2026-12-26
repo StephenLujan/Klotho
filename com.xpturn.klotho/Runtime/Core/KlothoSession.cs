@@ -636,8 +636,8 @@ namespace xpTURN.Klotho.Core
         /// Late Join path PlayerConfig injection.
         /// Sequentially deserializes LateJoinAcceptMessage.PlayerConfigData + PlayerConfigLengths and
         /// calls engine.HandlePlayerConfigReceived(playerId, configMsg). Same pattern as the regular runtime path.
-        /// Since MessageSerializer._messageCache reuses singletons by type, HandlePlayerConfigReceived must be invoked
-        /// immediately inside the loop (the engine copies/extracts into its internal store) — do not buffer into an intermediate array.
+        /// MessageSerializer.Deserialize reuses one cached instance per type, so each config is deserialized with
+        /// DeserializeDetached (a fresh instance the engine can retain).
         /// </summary>
         private static void SeedLateJoinPlayerConfigs(KlothoEngine engine, LateJoinPayload payload)
         {
@@ -653,7 +653,7 @@ namespace xpTURN.Klotho.Core
                 int len = msg.PlayerConfigLengths[i];
                 if (len <= 0) continue;
 
-                var configMsg = serializer.Deserialize(msg.PlayerConfigData, len, offset) as PlayerConfigBase;
+                var configMsg = serializer.DeserializeDetached(msg.PlayerConfigData, len, offset) as PlayerConfigBase;
                 if (configMsg != null)
                     engine.HandlePlayerConfigReceived(msg.Roster[i].PlayerId, configMsg);
                 offset += len;

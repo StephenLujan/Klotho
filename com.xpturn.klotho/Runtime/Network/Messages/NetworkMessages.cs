@@ -114,6 +114,22 @@ namespace xpTURN.Klotho.Network
 
         public INetworkMessage Deserialize(byte[] data, int length, int offset)
         {
+            return DeserializeCore(data, length, offset, useCache: true);
+        }
+
+        /// <summary>
+        /// Like <see cref="Deserialize(byte[], int, int)"/> but always returns a NEW instance that the caller
+        /// owns, never the per-type cached one. Use for messages that are retained past the call (for example a
+        /// PlayerConfigBase stored per player): the cached instance is overwritten by the next message of the
+        /// same type, so retaining it makes every stored entry alias the last one received.
+        /// </summary>
+        public INetworkMessage DeserializeDetached(byte[] data, int length, int offset = 0)
+        {
+            return DeserializeCore(data, length, offset, useCache: false);
+        }
+
+        private INetworkMessage DeserializeCore(byte[] data, int length, int offset, bool useCache)
+        {
             // overflow-safe: 'length > data.Length - offset' avoids int overflow when offset is near int.MaxValue
             if (data == null || length < 1 || offset < 0 || length > data.Length - offset)
                 return null;
@@ -128,7 +144,12 @@ namespace xpTURN.Klotho.Network
                     return null;
             }
 
-            if (!_messageCache.TryGetValue(type, out var message))
+            INetworkMessage message;
+            if (!useCache)
+            {
+                message = creator();
+            }
+            else if (!_messageCache.TryGetValue(type, out message))
             {
                 message = creator();
                 _messageCache[type] = message;
@@ -142,7 +163,8 @@ namespace xpTURN.Klotho.Network
             catch (Exception)
             {
                 // Malformed wire payload — invalidate cache instance to avoid stale-field bleed
-                _messageCache.Remove(type);
+                if (useCache)
+                    _messageCache.Remove(type);
                 return null;
             }
             return message;

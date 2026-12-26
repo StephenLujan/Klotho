@@ -124,6 +124,48 @@ namespace xpTURN.Klotho.Serialization.Tests
         }
 
         [Test]
+        public void Deserialize_TwoValidSameType_ReturnsSharedCachedInstance()
+        {
+            // Documents the cache: the default path hands back ONE instance per type, so a caller that
+            // retains it sees the next message overwrite it.
+            byte[] a = SerializeToArray(new PlayerJoinMessage { DeviceId = "A" });
+            byte[] b = SerializeToArray(new PlayerJoinMessage { DeviceId = "B" });
+            var first = _serializer.Deserialize(a, a.Length, 0) as PlayerJoinMessage;
+            var second = _serializer.Deserialize(b, b.Length, 0) as PlayerJoinMessage;
+            Assert.AreSame(first, second);
+            Assert.AreEqual("B", first.DeviceId);
+        }
+
+        [Test]
+        public void DeserializeDetached_TwoValidSameType_ReturnsIndependentInstances()
+        {
+            // Retained messages (per-player configs) must not alias: each call returns its own instance.
+            byte[] a = SerializeToArray(new PlayerJoinMessage { DeviceId = "A" });
+            byte[] b = SerializeToArray(new PlayerJoinMessage { DeviceId = "B" });
+            var first = _serializer.DeserializeDetached(a, a.Length, 0) as PlayerJoinMessage;
+            var second = _serializer.DeserializeDetached(b, b.Length, 0) as PlayerJoinMessage;
+            Assert.IsNotNull(first);
+            Assert.IsNotNull(second);
+            Assert.AreNotSame(first, second);
+            Assert.AreEqual("A", first.DeviceId);
+            Assert.AreEqual("B", second.DeviceId);
+        }
+
+        [Test]
+        public void DeserializeDetached_DoesNotTouchCache_AndMalformedReturnsNull()
+        {
+            byte[] a = SerializeToArray(new PlayerJoinMessage { DeviceId = "cached" });
+            var cached = _serializer.Deserialize(a, a.Length, 0) as PlayerJoinMessage;
+            byte[] malformed = MalformedPayloadFactory.EmptyBody(NetworkMessageType.PlayerJoin);
+            Assert.IsNull(_serializer.DeserializeDetached(malformed, malformed.Length, 0));
+            byte[] b = SerializeToArray(new PlayerJoinMessage { DeviceId = "detached" });
+            Assert.IsNotNull(_serializer.DeserializeDetached(b, b.Length, 0));
+            Assert.AreEqual("cached", cached.DeviceId, "detached deserialize must not write into the cached instance");
+            var again = _serializer.Deserialize(a, a.Length, 0) as PlayerJoinMessage;
+            Assert.AreSame(cached, again, "a malformed detached payload must not invalidate the cache");
+        }
+
+        [Test]
         public void Deserialize_MalformedThenValid_CacheInvalidated()
         {
             // Step 1 — valid call: caches PlayerJoinMessage instance A.

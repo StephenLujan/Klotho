@@ -1054,7 +1054,7 @@ namespace xpTURN.Klotho.Network
         private void HandlePlayerConfigMessage(PlayerConfigMessage msg, int peerId = -1)
         {
             // Deserialize ConfigData into a PlayerConfigBase
-            var configMsg = _messageSerializer.Deserialize(msg.ConfigData, msg.ConfigData.Length) as Core.PlayerConfigBase;
+            var configMsg = _messageSerializer.DeserializeDetached(msg.ConfigData, msg.ConfigData.Length) as Core.PlayerConfigBase;
             // A config whose ConfigData does not deserialize would skip the spoof-binding and entitlement
             // guards below — drop it WITHOUT relaying. Otherwise the host forwards a message carrying an
             // attacker-chosen msg.PlayerId to every peer, bypassing the unmapped-peer / spoof-id drop. Mirrors
